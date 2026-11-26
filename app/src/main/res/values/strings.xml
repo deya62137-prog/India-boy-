@@ -1,0 +1,17 @@
+<resources>
+    <string name="app_name">India3D Admin</string>
+    <string name="console_subtitle">INDIA OPEN WORLD 3D MULTIPLAYER</string>
+    <string name="sign_in_google">Sign in with Google</string>
+    <string name="sign_out">Sign Out</string>
+    <string name="nav_overview">Overview</string>
+    <string name="nav_players">Players</string>
+    <string name="nav_vehicles">Vehicles</string>
+    <string name="nav_economy">Coins &amp; Payments</string>
+    <string name="nav_rewards">Rewards</string>
+    <string name="nav_features">Features &amp; Missions</string>
+    <string name="nav_maps">India Map</string>
+    <string name="nav_multiplayer">Multiplayer</string>
+    <string name="nav_staff">Admin &amp; Staff</string>
+    <string name="nav_updates">Game Updates</string>
+    <string name="nav_security">Security &amp; Backups</string>
+</resources>

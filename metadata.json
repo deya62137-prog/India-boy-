@@ -1,0 +1,6 @@
+{
+  "name": "India3D Admin",
+  "description": "Admin Dashboard for India Open World 3D Multiplayer game operations, players, vehicles, economy, maps, and live updates.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

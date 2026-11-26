@@ -1,0 +1,627 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Core Primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+    function isValidEmailKey(id) {
+      return id is string && id.size() >= 3 && id.size() <= 200 && id.matches('^[a-zA-Z0-9_.@+\\-]+$');
+    }
+    function incoming() {
+      return request.resource.data;
+    }
+    function existing() {
+      return resource.data;
+    }
+    function isSignedIn() {
+      return request.auth != null;
+    }
+    function isVerifiedEmail() {
+      return isSignedIn() && request.auth.token.email_verified == true && request.auth.token.email is string;
+    }
+    function isMasterAdminEmail() {
+      return isVerifiedEmail() && request.auth.token.email == 'deya62137@gmail.com';
+    }
+    function adminDocPath() {
+      return /databases/$(database)/documents/admins/$(request.auth.uid);
+    }
+    function inviteDocPath(email) {
+      return /databases/$(database)/documents/admin_invites/$(email);
+    }
+    function isActiveAdmin() {
+      return isSignedIn() && (
+        isMasterAdminEmail() ||
+        (exists(adminDocPath()) && get(adminDocPath()).data.status == 'ACTIVE')
+      );
+    }
+    function isMasterAdmin() {
+      return isSignedIn() && (
+        isMasterAdminEmail() ||
+        (exists(adminDocPath()) && get(adminDocPath()).data.status == 'ACTIVE' && get(adminDocPath()).data.role == 'MASTER_ADMIN')
+      );
+    }
+    function hasPermission(perm) {
+      return isMasterAdmin() || (
+        exists(adminDocPath()) &&
+        get(adminDocPath()).data.status == 'ACTIVE' &&
+        perm in get(adminDocPath()).data.permissions
+      );
+    }
+    function isValidTs(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    // 3. Entity Validation Blueprints
+    function isValidAdminUser(data) {
+      return data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 &&
+             data.email is string && data.email.size() >= 3 && data.email.size() <= 200 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+             data.role in ['MASTER_ADMIN', 'NEW_ADMIN', 'STAFF_ADMIN'] &&
+             data.permissions is list && data.permissions.size() <= 20 &&
+             (data.permissions.size() == 0 || data.permissions[0] is string) &&
+             data.status in ['ACTIVE', 'DISABLED'] &&
+             (!('actionPinHash' in data) || (data.actionPinHash is string && data.actionPinHash.size() <= 128)) &&
+             data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 &&
+             (!('lastLoginAt' in data) || isValidTs(data.lastLoginAt)) &&
+             isValidTs(data.createdAt) && isValidTs(data.updatedAt);
+    }
+
+    function isValidAdminInvite(data) {
+      return data.email is string && data.email.size() >= 3 && data.email.size() <= 200 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+             data.role in ['MASTER_ADMIN', 'NEW_ADMIN', 'STAFF_ADMIN'] &&
+             data.permissions is list && data.permissions.size() <= 20 &&
+             (data.permissions.size() == 0 || data.permissions[0] is string) &&
+             data.status in ['PENDING', 'CLAIMED', 'REVOKED'] &&
+             (!('actionPinHash' in data) || (data.actionPinHash is string && data.actionPinHash.size() <= 128)) &&
+             data.invitedBy is string && data.invitedBy.size() >= 1 && data.invitedBy.size() <= 128 &&
+             isValidTs(data.createdAt) && isValidTs(data.updatedAt);
+    }
+
+    function isValidGamePlayer(data) {
+      return data.playerCode is string && data.playerCode.size() >= 3 && data.playerCode.size() <= 40 &&
+             data.playerName is string && data.playerName.size() >= 1 && data.playerName.size() <= 80 &&
+             data.username is string && data.username.size() >= 2 && data.username.size() <= 40 &&
+             (!('mobileNumber' in data) || (data.mobileNumber is string && data.mobileNumber.size() <= 24)) &&
+             (!('city' in data) || (data.city is string && data.city.size() <= 60)) &&
+             data.online is bool &&
+             data.accountStatus in ['ACTIVE', 'SUSPENDED', 'REACTIVATED'] &&
+             data.canLogin is bool &&
+             data.multiplayerAllowed is bool &&
+             (!('suspensionReason' in data) || (data.suspensionReason is string && data.suspensionReason.size() <= 300)) &&
+             (!('suspendedBy' in data) || (data.suspendedBy is string && data.suspendedBy.size() <= 128)) &&
+             data.coinBalance is int && data.coinBalance >= 0 &&
+             data.ownedVehiclesCount is int && data.ownedVehiclesCount >= 0 &&
+             data.ownedVehicles is list && data.ownedVehicles.size() <= 50 &&
+             (data.ownedVehicles.size() == 0 || data.ownedVehicles[0] is string) &&
+             data.ownedItems is list && data.ownedItems.size() <= 50 &&
+             (data.ownedItems.size() == 0 || data.ownedItems[0] is string) &&
+             data.riskScore is int && data.riskScore >= 0 && data.riskScore <= 100 &&
+             data.flaggedForCheat is bool &&
+             (!('lastIpRegion' in data) || (data.lastIpRegion is string && data.lastIpRegion.size() <= 80)) &&
+             isValidTs(data.registeredAt) &&
+             (!('lastActiveAt' in data) || isValidTs(data.lastActiveAt)) &&
+             isValidTs(data.createdAt) && isValidTs(data.updatedAt) &&
+             (data.accountStatus != 'SUSPENDED' || (data.canLogin == false && data.multiplayerAllowed == false && ('suspensionReason' in data) && data.suspensionReason.size() >= 3));
+    }
+
+    function isValidModerationEntry(data) {
+      return data.playerId is string && data.playerId.size() >= 1 && data.playerId.size() <= 128 &&
+             data.action in ['SUSPENDED', 'REACTIVATED', 'FLAGGED', 'CLEARED'] &&
+             data.reason is string && data.reason.size() >= 3 && data.reason.size() <= 300 &&
+             data.performedByUid is string && data.performedByUid.size() >= 1 && data.performedByUid.size() <= 128 &&
+             data.performedByEmail is string && data.performedByEmail.size() >= 3 && data.performedByEmail.size() <= 200 &&
+             isValidTs(data.createdAt);
+    }
+
+    function isValidPlayerActivity(data) {
+      return data.playerId is string && data.playerId.size() >= 1 && data.playerId.size() <= 128 &&
+             data.eventType in ['LOGIN', 'LOGOUT', 'MULTIPLAYER_JOIN', 'RACE_COMPLETE', 'PURCHASE', 'SECURITY_ALERT'] &&
+             data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 200 &&
+             (!('city' in data) || (data.city is string && data.city.size() <= 60)) &&
+             (!('deviceInfo' in data) || (data.deviceInfo is string && data.deviceInfo.size() <= 100)) &&
+             isValidTs(data.createdAt);
+    }
+
+    function isValidVehicle(data) {
+      return data.name is string && data.name.size() >= 2 && data.name.size() <= 80 &&
+             data.category in ['BIKE', 'CAR', 'SUV', 'COMMERCIAL'] &&
+             data.description is string && data.description.size() >= 1 && data.description.size() <= 500 &&
+             data.topSpeedKmh is int && data.topSpeedKmh >= 10 && data.topSpeedKmh <= 600 &&
+             data.acceleration is int && data.acceleration >= 1 && data.acceleration <= 100 &&
+             data.handling is int && data.handling >= 1 && data.handling <= 100 &&
+             data.engineSpec is string && data.engineSpec.size() >= 1 && data.engineSpec.size() <= 80 &&
+             data.seats is int && data.seats >= 1 && data.seats <= 20 &&
+             data.coinPrice is int && data.coinPrice >= 0 &&
+             (!('modelAssetUrl' in data) || (data.modelAssetUrl is string && data.modelAssetUrl.size() <= 500)) &&
+             (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 500)) &&
+             data.availability in ['AVAILABLE', 'DISABLED', 'COMING_SOON'] &&
+             data.published is bool &&
+             isValidTs(data.createdAt) && isValidTs(data.updatedAt);
+    }
+
+    function isValidCoinPackage(data) {
+      return data.title is string && data.title.size() >= 2 && data.title.size() <= 80 &&
+             data.coins is int && data.coins > 0 &&
+             data.bonusCoins is int && data.bonusCoins >= 0 &&
+             data.priceInr is int && data.priceInr > 0 &&
+             (!('tag' in data) || (data.tag is string && data.tag.size() <= 40)) &&
+             data.enabled is bool &&
+             isValidTs(data.createdAt) && isValidTs(data.updatedAt);
+    }
+
+    function isValidCoinTransaction(data) {
+      return data.playerId is string && data.playerId.size() >= 1 && data.playerId.size() <= 128 &&
+             data.playerName is string && data.playerName.size() >= 1 && data.playerName.size() <= 80 &&
+             (!('packageId' in data) || (data.packageId is string && data.packageId.size() <= 128)) &&
+             data.type in ['GATEWAY_PURCHASE', 'ADMIN_CREDIT', 'ADMIN_DEDUCT', 'REWARD_PAYOUT', 'VEHICLE_PURCHASE'] &&
+             data.coinsDelta is int && data.coinsDelta != 0 &&
+             data.amountInr is int && data.amountInr >= 0 &&
+             data.gatewayName is string && data.gatewayName.size() >= 1 && data.gatewayName.size() <= 60 &&
+             data.gatewayRef is string && data.gatewayRef.size() >= 1 && data.gatewayRef.size() <= 120 &&
+             data.paymentStatus in ['PENDING_VERIFICATION', 'VERIFIED', 'FAILED', 'REJECTED'] &&
+             data.coinsCredited is bool &&
+             (!data.coinsCredited || data.paymentStatus == 'VERIFIED') &&
+             (!('note' in data) || (data.note is string && data.note.size() <= 300)) &&
+             (!('verifiedByUid' in data) || (data.verifiedByUid is string && data.verifiedByUid.size() <= 128)) &&
+             isValidTs(data.createdAt) && isValidTs(data.updatedAt);
+    }
+
+    function isValidRewardRule(data) {
+      return data.title is string && data.title.size() >= 2 && data.title.size() <= 80 &&
+             data.rewardType in ['DAILY_LOGIN', 'GAMEPLAY_MISSION', 'DRIFT_CHALLENGE', 'REFERRAL', 'STREAK_BONUS'] &&
+             data.dayIndex is int && data.dayIndex >= 0 && data.dayIndex <= 30 &&
+             data.coinAmount is int && data.coinAmount >= 0 &&
+             data.cooldownHours is int && data.cooldownHours >= 0 && data.cooldownHours <= 720 &&
+             (!('bonusItem' in data) || (data.bonusItem is string && data.bonusItem.size() <= 80)) &&
+             data.enabled is bool &&
+             isValidTs(data.createdAt) && isValidTs(data.updatedAt);
+    }
+
+    function isValidRewardHistory(data) {
+      return data.playerId is string && data.playerId.size() >= 1 && data.playerId.size() <= 128 &&
+             data.playerName is string && data.playerName.size() >= 1 && data.playerName.size() <= 80 &&
+             data.rewardId is string && data.rewardId.size() >= 1 && data.rewardId.size() <= 128 &&
+             data.rewardTitle is string && data.rewardTitle.size() >= 1 && data.rewardTitle.size() <= 80 &&
+             data.coinsAwarded is int && data.coinsAwarded >= 0 &&
+             isValidTs(data.createdAt);
+    }
+
+    function isValidGameContent(data) {
+      return data.kind in ['FEATURE', 'MODE', 'MISSION', 'CHARACTER_ITEM', 'EVENT'] &&
+             data.title is string && data.title.size() >= 2 && data.title.size() <= 100 &&
+             data.description is string && data.description.size() >= 1 && data.description.size() <= 500 &&
+             (!('cityOrScope' in data) || (data.cityOrScope is string && data.cityOrScope.size() <= 80)) &&
+             data.rewardCoins is int && data.rewardCoins >= 0 &&
+             (!('difficultyOrTier' in data) || (data.difficultyOrTier is string && data.difficultyOrTier.size() <= 40)) &&
+             data.enabled is bool &&
+             data.published is bool &&
+             isValidTs(data.createdAt) && isValidTs(data.updatedAt);
+    }
+
+    function isValidMapLocation(data) {
+      return data.cityName is string && data.cityName.size() >= 2 && data.cityName.size() <= 80 &&
+             data.stateName is string && data.stateName.size() >= 2 && data.stateName.size() <= 80 &&
+             data.zoneTitle is string && data.zoneTitle.size() >= 2 && data.zoneTitle.size() <= 100 &&
+             data.zoneType in ['METRO_CITY', 'HIGHWAY', 'LANDMARK', 'RACING_CIRCUIT', 'GARAGE_HUB'] &&
+             (data.coordX is float || data.coordX is int) &&
+             (data.coordY is float || data.coordY is int) &&
+             (data.coordZ is float || data.coordZ is int) &&
+             data.maxPlayers is int && data.maxPlayers >= 1 && data.maxPlayers <= 500 &&
+             data.searchableInGame is bool &&
+             (!('searchKeywords' in data) || (data.searchKeywords is string && data.searchKeywords.size() <= 200)) &&
+             data.mapVersion is string && data.mapVersion.size() >= 1 && data.mapVersion.size() <= 30 &&
+             data.published is bool &&
+             isValidTs(data.createdAt) && isValidTs(data.updatedAt);
+    }
+
+    function isValidMultiplayerGroup(data) {
+      return data.groupName is string && data.groupName.size() >= 2 && data.groupName.size() <= 80 &&
+             data.cityZone is string && data.cityZone.size() >= 2 && data.cityZone.size() <= 80 &&
+             data.serverRegion is string && data.serverRegion.size() >= 2 && data.serverRegion.size() <= 40 &&
+             data.leaderPlayerId is string && data.leaderPlayerId.size() >= 1 && data.leaderPlayerId.size() <= 128 &&
+             data.memberIds is list && data.memberIds.size() <= 50 &&
+             (data.memberIds.size() == 0 || data.memberIds[0] is string) &&
+             data.maxMembers is int && data.maxMembers >= 2 && data.maxMembers <= 50 &&
+             data.status in ['ACTIVE', 'LOCKED', 'DISBANDED'] &&
+             isValidTs(data.createdAt) && isValidTs(data.updatedAt);
+    }
+
+    function isValidPlayerReport(data) {
+      return data.reporterPlayerId is string && data.reporterPlayerId.size() >= 1 && data.reporterPlayerId.size() <= 128 &&
+             data.targetPlayerId is string && data.targetPlayerId.size() >= 1 && data.targetPlayerId.size() <= 128 &&
+             data.targetPlayerName is string && data.targetPlayerName.size() >= 1 && data.targetPlayerName.size() <= 80 &&
+             data.category in ['CHEATING', 'ABUSE', 'GRIEFING', 'PAYMENT_FRAUD', 'EXPLOIT'] &&
+             data.description is string && data.description.size() >= 3 && data.description.size() <= 500 &&
+             data.status in ['OPEN', 'REVIEWED', 'ACTION_TAKEN', 'DISMISSED'] &&
+             (!('resolutionNote' in data) || (data.resolutionNote is string && data.resolutionNote.size() <= 300)) &&
+             (!('resolvedByUid' in data) || (data.resolvedByUid is string && data.resolvedByUid.size() <= 128)) &&
+             isValidTs(data.createdAt) && isValidTs(data.updatedAt);
+    }
+
+    function isValidGameUpdate(data) {
+      return data.versionName is string && data.versionName.size() >= 2 && data.versionName.size() <= 40 &&
+             data.buildNumber is int && data.buildNumber >= 1 &&
+             data.updateType in ['CONTENT_OTA', 'ENGINE_BINARY', 'ANNOUNCEMENT', 'HOTFIX'] &&
+             data.title is string && data.title.size() >= 2 && data.title.size() <= 120 &&
+             data.releaseNotes is string && data.releaseNotes.size() >= 1 && data.releaseNotes.size() <= 1000 &&
+             (!('assetBundleUrl' in data) || (data.assetBundleUrl is string && data.assetBundleUrl.size() <= 500)) &&
+             data.notifyPlayers is bool &&
+             data.published is bool &&
+             data.publishedByUid is string && data.publishedByUid.size() >= 1 && data.publishedByUid.size() <= 128 &&
+             isValidTs(data.createdAt) && isValidTs(data.updatedAt);
+    }
+
+    function isValidSystemConfig(data) {
+      return data.latestContentVersion is string && data.latestContentVersion.size() >= 1 && data.latestContentVersion.size() <= 40 &&
+             data.minEngineVersion is string && data.minEngineVersion.size() >= 1 && data.minEngineVersion.size() <= 40 &&
+             data.maintenanceMode is bool &&
+             data.maintenanceMessage is string && data.maintenanceMessage.size() <= 300 &&
+             data.antiCheatEnabled is bool &&
+             data.maxAllowedSpeedKmh is int && data.maxAllowedSpeedKmh >= 50 && data.maxAllowedSpeedKmh <= 1000 &&
+             data.dailyCoinEarnCap is int && data.dailyCoinEarnCap >= 100 && data.dailyCoinEarnCap <= 10000000 &&
+             data.globalAnnouncement is string && data.globalAnnouncement.size() <= 300 &&
+             data.bootstrapCompleted is bool &&
+             data.updatedByUid is string && data.updatedByUid.size() >= 1 && data.updatedByUid.size() <= 128 &&
+             isValidTs(data.createdAt) && isValidTs(data.updatedAt);
+    }
+
+    function isValidAuditLog(data) {
+      return data.actorUid is string && data.actorUid == request.auth.uid &&
+             data.actorEmail is string && data.actorEmail.size() >= 3 && data.actorEmail.size() <= 200 &&
+             data.actorRole is string && data.actorRole.size() >= 2 && data.actorRole.size() <= 40 &&
+             data.action is string && data.action.size() >= 2 && data.action.size() <= 80 &&
+             data.targetType is string && data.targetType.size() >= 2 && data.targetType.size() <= 60 &&
+             data.targetId is string && data.targetId.size() >= 1 && data.targetId.size() <= 128 &&
+             data.details is string && data.details.size() >= 1 && data.details.size() <= 500 &&
+             isValidTs(data.createdAt);
+    }
+
+    function isValidBackupRecord(data) {
+      return data.label is string && data.label.size() >= 2 && data.label.size() <= 120 &&
+             data.createdByUid is string && data.createdByUid == request.auth.uid &&
+             data.createdByEmail is string && data.createdByEmail.size() >= 3 && data.createdByEmail.size() <= 200 &&
+             data.recordCount is int && data.recordCount >= 0 &&
+             data.collectionsIncluded is list && data.collectionsIncluded.size() <= 20 &&
+             (data.collectionsIncluded.size() == 0 || data.collectionsIncluded[0] is string) &&
+             data.checksumSha256 is string && data.checksumSha256.size() >= 8 && data.checksumSha256.size() <= 128 &&
+             isValidTs(data.createdAt);
+    }
+
+    // 4. Collection Rules
+
+    match /admins/{adminUid} {
+      allow get: if isSignedIn() && isValidId(adminUid) && (request.auth.uid == adminUid || isMasterAdmin() || hasPermission('STAFF'));
+      allow list: if isActiveAdmin();
+
+      // Master Admin can create any admin; Master email can self-bootstrap; Invited verified user can claim matching invite
+      allow create: if isSignedIn() && isValidId(adminUid) && isValidAdminUser(incoming()) &&
+                       incoming().uid == adminUid &&
+                       incoming().keys().hasAll(['uid', 'email', 'displayName', 'role', 'permissions', 'status', 'createdBy', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['uid', 'email', 'displayName', 'role', 'permissions', 'status', 'actionPinHash', 'lastLoginAt', 'createdBy', 'createdAt', 'updatedAt']) &&
+                       (
+                         isMasterAdmin() ||
+                         (request.auth.uid == adminUid && isMasterAdminEmail() && incoming().role == 'MASTER_ADMIN' && incoming().status == 'ACTIVE') ||
+                         (request.auth.uid == adminUid && isVerifiedEmail() &&
+                          exists(inviteDocPath(request.auth.token.email)) &&
+                          get(inviteDocPath(request.auth.token.email)).data.status == 'PENDING' &&
+                          incoming().email == request.auth.token.email &&
+                          incoming().role == get(inviteDocPath(request.auth.token.email)).data.role &&
+                          incoming().permissions == get(inviteDocPath(request.auth.token.email)).data.permissions &&
+                          incoming().status == 'ACTIVE')
+                       );
+
+      allow update: if isSignedIn() && isValidId(adminUid) && isValidAdminUser(incoming()) &&
+                       incoming().uid == existing().uid &&
+                       incoming().email == existing().email &&
+                       incoming().createdBy == existing().createdBy &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         (isMasterAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'role', 'permissions', 'status', 'actionPinHash', 'lastLoginAt', 'updatedAt'])) ||
+                         (request.auth.uid == adminUid && isActiveAdmin() &&
+                          incoming().role == existing().role &&
+                          incoming().permissions == existing().permissions &&
+                          incoming().status == existing().status &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'lastLoginAt', 'updatedAt']))
+                       );
+
+      allow delete: if isSignedIn() && isValidId(adminUid) && isMasterAdmin() && adminUid != request.auth.uid;
+    }
+
+    match /admin_invites/{inviteEmail} {
+      allow get: if isSignedIn() && isValidEmailKey(inviteEmail) && (
+        isMasterAdmin() ||
+        (isVerifiedEmail() && request.auth.token.email == inviteEmail)
+      );
+      allow list: if isMasterAdmin();
+
+      allow create: if isSignedIn() && isValidEmailKey(inviteEmail) && isValidAdminInvite(incoming()) &&
+                       isMasterAdmin() &&
+                       incoming().email == inviteEmail &&
+                       incoming().keys().hasAll(['email', 'displayName', 'role', 'permissions', 'status', 'invitedBy', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['email', 'displayName', 'role', 'permissions', 'status', 'actionPinHash', 'invitedBy', 'createdAt', 'updatedAt']);
+
+      allow update: if isSignedIn() && isValidEmailKey(inviteEmail) && isValidAdminInvite(incoming()) &&
+                       incoming().email == existing().email &&
+                       incoming().invitedBy == existing().invitedBy &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         (isMasterAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'role', 'permissions', 'status', 'actionPinHash', 'updatedAt'])) ||
+                         (isVerifiedEmail() && request.auth.token.email == inviteEmail &&
+                          existing().status == 'PENDING' && incoming().status == 'CLAIMED' &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
+                       );
+
+      allow delete: if isSignedIn() && isValidEmailKey(inviteEmail) && isMasterAdmin();
+    }
+
+    match /players/{playerId} {
+      allow get: if isSignedIn() && isValidId(playerId) && isActiveAdmin();
+      allow list: if isActiveAdmin();
+
+      allow create: if isSignedIn() && isValidId(playerId) && isValidGamePlayer(incoming()) &&
+                       (isMasterAdmin() || hasPermission('PLAYERS')) &&
+                       incoming().keys().hasAll(['playerCode', 'playerName', 'username', 'online', 'accountStatus', 'canLogin', 'multiplayerAllowed', 'coinBalance', 'ownedVehiclesCount', 'ownedVehicles', 'ownedItems', 'riskScore', 'flaggedForCheat', 'registeredAt', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['playerCode', 'playerName', 'username', 'mobileNumber', 'city', 'online', 'accountStatus', 'canLogin', 'multiplayerAllowed', 'suspensionReason', 'suspendedBy', 'coinBalance', 'ownedVehiclesCount', 'ownedVehicles', 'ownedItems', 'riskScore', 'flaggedForCheat', 'lastIpRegion', 'registeredAt', 'lastActiveAt', 'createdAt', 'updatedAt']);
+
+      allow update: if isSignedIn() && isValidId(playerId) && isValidGamePlayer(incoming()) &&
+                       incoming().playerCode == existing().playerCode &&
+                       incoming().registeredAt == existing().registeredAt &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         isMasterAdmin() ||
+                         ((hasPermission('PLAYERS') || hasPermission('MODERATION')) &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['playerName', 'username', 'mobileNumber', 'city', 'online', 'accountStatus', 'canLogin', 'multiplayerAllowed', 'suspensionReason', 'suspendedBy', 'ownedVehiclesCount', 'ownedVehicles', 'ownedItems', 'riskScore', 'flaggedForCheat', 'lastActiveAt', 'updatedAt'])) ||
+                         (hasPermission('ECONOMY') &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['coinBalance', 'updatedAt']))
+                       );
+
+      allow delete: if isSignedIn() && isValidId(playerId) && isMasterAdmin();
+
+      match /moderation_history/{entryId} {
+        allow get: if isSignedIn() && isValidId(playerId) && isValidId(entryId) && isActiveAdmin();
+        allow list: if isSignedIn() && isValidId(playerId) && isActiveAdmin();
+        allow create: if isSignedIn() && isValidId(playerId) && isValidId(entryId) && isValidModerationEntry(incoming()) &&
+                         (isMasterAdmin() || hasPermission('PLAYERS') || hasPermission('MODERATION') || hasPermission('MULTIPLAYER')) &&
+                         incoming().playerId == playerId &&
+                         incoming().performedByUid == request.auth.uid &&
+                         incoming().keys().hasAll(['playerId', 'action', 'reason', 'performedByUid', 'performedByEmail', 'createdAt']) &&
+                         incoming().keys().hasOnly(['playerId', 'action', 'reason', 'performedByUid', 'performedByEmail', 'createdAt']);
+        allow update, delete: if false;
+      }
+
+      match /activity_logs/{activityId} {
+        allow get: if isSignedIn() && isValidId(playerId) && isValidId(activityId) && isActiveAdmin();
+        allow list: if isSignedIn() && isValidId(playerId) && isActiveAdmin();
+        allow create: if isSignedIn() && isValidId(playerId) && isValidId(activityId) && isValidPlayerActivity(incoming()) &&
+                         (isMasterAdmin() || hasPermission('PLAYERS')) &&
+                         incoming().playerId == playerId &&
+                         incoming().keys().hasAll(['playerId', 'eventType', 'summary', 'createdAt']) &&
+                         incoming().keys().hasOnly(['playerId', 'eventType', 'summary', 'city', 'deviceInfo', 'createdAt']);
+        allow update, delete: if false;
+      }
+    }
+
+    match /vehicles/{vehicleId} {
+      allow get: if isSignedIn() && isValidId(vehicleId) && isActiveAdmin();
+      allow list: if isActiveAdmin();
+
+      allow create: if isSignedIn() && isValidId(vehicleId) && isValidVehicle(incoming()) &&
+                       (isMasterAdmin() || hasPermission('VEHICLES')) &&
+                       incoming().keys().hasAll(['name', 'category', 'description', 'topSpeedKmh', 'acceleration', 'handling', 'engineSpec', 'seats', 'coinPrice', 'availability', 'published', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['name', 'category', 'description', 'topSpeedKmh', 'acceleration', 'handling', 'engineSpec', 'seats', 'coinPrice', 'modelAssetUrl', 'imageUrl', 'availability', 'published', 'createdAt', 'updatedAt']);
+
+      allow update: if isSignedIn() && isValidId(vehicleId) && isValidVehicle(incoming()) &&
+                       (isMasterAdmin() || hasPermission('VEHICLES')) &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['name', 'category', 'description', 'topSpeedKmh', 'acceleration', 'handling', 'engineSpec', 'seats', 'coinPrice', 'modelAssetUrl', 'imageUrl', 'availability', 'published', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(vehicleId) && (isMasterAdmin() || hasPermission('VEHICLES'));
+    }
+
+    match /coin_packages/{packageId} {
+      allow get: if isSignedIn() && isValidId(packageId) && isActiveAdmin();
+      allow list: if isActiveAdmin();
+
+      allow create: if isSignedIn() && isValidId(packageId) && isValidCoinPackage(incoming()) &&
+                       (isMasterAdmin() || hasPermission('ECONOMY')) &&
+                       incoming().keys().hasAll(['title', 'coins', 'bonusCoins', 'priceInr', 'enabled', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['title', 'coins', 'bonusCoins', 'priceInr', 'tag', 'enabled', 'createdAt', 'updatedAt']);
+
+      allow update: if isSignedIn() && isValidId(packageId) && isValidCoinPackage(incoming()) &&
+                       (isMasterAdmin() || hasPermission('ECONOMY')) &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['title', 'coins', 'bonusCoins', 'priceInr', 'tag', 'enabled', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(packageId) && (isMasterAdmin() || hasPermission('ECONOMY'));
+    }
+
+    match /transactions/{transactionId} {
+      allow get: if isSignedIn() && isValidId(transactionId) && isActiveAdmin();
+      allow list: if isActiveAdmin();
+
+      allow create: if isSignedIn() && isValidId(transactionId) && isValidCoinTransaction(incoming()) &&
+                       (isMasterAdmin() || hasPermission('ECONOMY')) &&
+                       incoming().keys().hasAll(['playerId', 'playerName', 'type', 'coinsDelta', 'amountInr', 'gatewayName', 'gatewayRef', 'paymentStatus', 'coinsCredited', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['playerId', 'playerName', 'packageId', 'type', 'coinsDelta', 'amountInr', 'gatewayName', 'gatewayRef', 'paymentStatus', 'coinsCredited', 'note', 'verifiedByUid', 'createdAt', 'updatedAt']);
+
+      // Terminal State Locking: Verified & credited payments cannot be altered unless Master Admin override
+      allow update: if isSignedIn() && isValidId(transactionId) && isValidCoinTransaction(incoming()) &&
+                       (isMasterAdmin() || hasPermission('ECONOMY')) &&
+                       (existing().paymentStatus != 'VERIFIED' || existing().coinsCredited == false || isMasterAdmin()) &&
+                       incoming().playerId == existing().playerId &&
+                       incoming().type == existing().type &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['paymentStatus', 'coinsCredited', 'gatewayRef', 'note', 'verifiedByUid', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(transactionId) && isMasterAdmin();
+    }
+
+    match /rewards/{rewardId} {
+      allow get: if isSignedIn() && isValidId(rewardId) && isActiveAdmin();
+      allow list: if isActiveAdmin();
+
+      allow create: if isSignedIn() && isValidId(rewardId) && isValidRewardRule(incoming()) &&
+                       (isMasterAdmin() || hasPermission('REWARDS')) &&
+                       incoming().keys().hasAll(['title', 'rewardType', 'dayIndex', 'coinAmount', 'cooldownHours', 'enabled', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['title', 'rewardType', 'dayIndex', 'coinAmount', 'cooldownHours', 'bonusItem', 'enabled', 'createdAt', 'updatedAt']);
+
+      allow update: if isSignedIn() && isValidId(rewardId) && isValidRewardRule(incoming()) &&
+                       (isMasterAdmin() || hasPermission('REWARDS')) &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['title', 'rewardType', 'dayIndex', 'coinAmount', 'cooldownHours', 'bonusItem', 'enabled', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(rewardId) && (isMasterAdmin() || hasPermission('REWARDS'));
+    }
+
+    match /reward_history/{historyId} {
+      allow get: if isSignedIn() && isValidId(historyId) && isActiveAdmin();
+      allow list: if isActiveAdmin();
+
+      allow create: if isSignedIn() && isValidId(historyId) && isValidRewardHistory(incoming()) &&
+                       (isMasterAdmin() || hasPermission('REWARDS')) &&
+                       incoming().keys().hasAll(['playerId', 'playerName', 'rewardId', 'rewardTitle', 'coinsAwarded', 'createdAt']) &&
+                       incoming().keys().hasOnly(['playerId', 'playerName', 'rewardId', 'rewardTitle', 'coinsAwarded', 'createdAt']);
+
+      allow update, delete: if false;
+    }
+
+    match /game_content/{contentId} {
+      allow get: if isSignedIn() && isValidId(contentId) && isActiveAdmin();
+      allow list: if isActiveAdmin();
+
+      allow create: if isSignedIn() && isValidId(contentId) && isValidGameContent(incoming()) &&
+                       (isMasterAdmin() || hasPermission('FEATURES')) &&
+                       incoming().keys().hasAll(['kind', 'title', 'description', 'rewardCoins', 'enabled', 'published', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['kind', 'title', 'description', 'cityOrScope', 'rewardCoins', 'difficultyOrTier', 'enabled', 'published', 'createdAt', 'updatedAt']);
+
+      allow update: if isSignedIn() && isValidId(contentId) && isValidGameContent(incoming()) &&
+                       (isMasterAdmin() || hasPermission('FEATURES')) &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['kind', 'title', 'description', 'cityOrScope', 'rewardCoins', 'difficultyOrTier', 'enabled', 'published', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(contentId) && (isMasterAdmin() || hasPermission('FEATURES'));
+    }
+
+    match /map_locations/{locationId} {
+      allow get: if isSignedIn() && isValidId(locationId) && isActiveAdmin();
+      allow list: if isActiveAdmin();
+
+      allow create: if isSignedIn() && isValidId(locationId) && isValidMapLocation(incoming()) &&
+                       (isMasterAdmin() || hasPermission('MAPS')) &&
+                       incoming().keys().hasAll(['cityName', 'stateName', 'zoneTitle', 'zoneType', 'coordX', 'coordY', 'coordZ', 'maxPlayers', 'searchableInGame', 'mapVersion', 'published', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['cityName', 'stateName', 'zoneTitle', 'zoneType', 'coordX', 'coordY', 'coordZ', 'maxPlayers', 'searchableInGame', 'searchKeywords', 'mapVersion', 'published', 'createdAt', 'updatedAt']);
+
+      allow update: if isSignedIn() && isValidId(locationId) && isValidMapLocation(incoming()) &&
+                       (isMasterAdmin() || hasPermission('MAPS')) &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['cityName', 'stateName', 'zoneTitle', 'zoneType', 'coordX', 'coordY', 'coordZ', 'maxPlayers', 'searchableInGame', 'searchKeywords', 'mapVersion', 'published', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(locationId) && (isMasterAdmin() || hasPermission('MAPS'));
+    }
+
+    match /multiplayer_groups/{groupId} {
+      allow get: if isSignedIn() && isValidId(groupId) && isActiveAdmin();
+      allow list: if isActiveAdmin();
+
+      allow create: if isSignedIn() && isValidId(groupId) && isValidMultiplayerGroup(incoming()) &&
+                       (isMasterAdmin() || hasPermission('MULTIPLAYER')) &&
+                       incoming().keys().hasAll(['groupName', 'cityZone', 'serverRegion', 'leaderPlayerId', 'memberIds', 'maxMembers', 'status', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['groupName', 'cityZone', 'serverRegion', 'leaderPlayerId', 'memberIds', 'maxMembers', 'status', 'createdAt', 'updatedAt']);
+
+      allow update: if isSignedIn() && isValidId(groupId) && isValidMultiplayerGroup(incoming()) &&
+                       (isMasterAdmin() || hasPermission('MULTIPLAYER')) &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['groupName', 'cityZone', 'serverRegion', 'leaderPlayerId', 'memberIds', 'maxMembers', 'status', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(groupId) && (isMasterAdmin() || hasPermission('MULTIPLAYER'));
+    }
+
+    match /reports/{reportId} {
+      allow get: if isSignedIn() && isValidId(reportId) && isActiveAdmin();
+      allow list: if isActiveAdmin();
+
+      allow create: if isSignedIn() && isValidId(reportId) && isValidPlayerReport(incoming()) &&
+                       (isMasterAdmin() || hasPermission('MULTIPLAYER') || hasPermission('MODERATION')) &&
+                       incoming().keys().hasAll(['reporterPlayerId', 'targetPlayerId', 'targetPlayerName', 'category', 'description', 'status', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['reporterPlayerId', 'targetPlayerId', 'targetPlayerName', 'category', 'description', 'status', 'resolutionNote', 'resolvedByUid', 'createdAt', 'updatedAt']);
+
+      allow update: if isSignedIn() && isValidId(reportId) && isValidPlayerReport(incoming()) &&
+                       (isMasterAdmin() || hasPermission('MULTIPLAYER') || hasPermission('MODERATION')) &&
+                       (existing().status != 'ACTION_TAKEN' || isMasterAdmin()) &&
+                       incoming().reporterPlayerId == existing().reporterPlayerId &&
+                       incoming().targetPlayerId == existing().targetPlayerId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['status', 'resolutionNote', 'resolvedByUid', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(reportId) && isMasterAdmin();
+    }
+
+    match /game_updates/{updateId} {
+      allow get: if isSignedIn() && isValidId(updateId) && isActiveAdmin();
+      allow list: if isActiveAdmin();
+
+      allow create: if isSignedIn() && isValidId(updateId) && isValidGameUpdate(incoming()) &&
+                       (isMasterAdmin() || hasPermission('UPDATES')) &&
+                       incoming().publishedByUid == request.auth.uid &&
+                       incoming().keys().hasAll(['versionName', 'buildNumber', 'updateType', 'title', 'releaseNotes', 'notifyPlayers', 'published', 'publishedByUid', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['versionName', 'buildNumber', 'updateType', 'title', 'releaseNotes', 'assetBundleUrl', 'notifyPlayers', 'published', 'publishedByUid', 'createdAt', 'updatedAt']);
+
+      allow update: if isSignedIn() && isValidId(updateId) && isValidGameUpdate(incoming()) &&
+                       (isMasterAdmin() || hasPermission('UPDATES')) &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['versionName', 'buildNumber', 'updateType', 'title', 'releaseNotes', 'assetBundleUrl', 'notifyPlayers', 'published', 'publishedByUid', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(updateId) && (isMasterAdmin() || hasPermission('UPDATES'));
+    }
+
+    match /system_config/{configId} {
+      allow get: if isSignedIn() && isValidId(configId) && isActiveAdmin();
+      allow list: if isActiveAdmin();
+
+      allow create: if isSignedIn() && isValidId(configId) && isValidSystemConfig(incoming()) &&
+                       (isMasterAdmin() || hasPermission('UPDATES') || hasPermission('SECURITY')) &&
+                       incoming().updatedByUid == request.auth.uid &&
+                       incoming().keys().hasAll(['latestContentVersion', 'minEngineVersion', 'maintenanceMode', 'maintenanceMessage', 'antiCheatEnabled', 'maxAllowedSpeedKmh', 'dailyCoinEarnCap', 'globalAnnouncement', 'bootstrapCompleted', 'updatedByUid', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['latestContentVersion', 'minEngineVersion', 'maintenanceMode', 'maintenanceMessage', 'antiCheatEnabled', 'maxAllowedSpeedKmh', 'dailyCoinEarnCap', 'globalAnnouncement', 'bootstrapCompleted', 'updatedByUid', 'createdAt', 'updatedAt']);
+
+      allow update: if isSignedIn() && isValidId(configId) && isValidSystemConfig(incoming()) &&
+                       (isMasterAdmin() || hasPermission('UPDATES') || hasPermission('SECURITY')) &&
+                       incoming().updatedByUid == request.auth.uid &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['latestContentVersion', 'minEngineVersion', 'maintenanceMode', 'maintenanceMessage', 'antiCheatEnabled', 'maxAllowedSpeedKmh', 'dailyCoinEarnCap', 'globalAnnouncement', 'bootstrapCompleted', 'updatedByUid', 'updatedAt']);
+
+      allow delete: if false;
+    }
+
+    match /audit_logs/{logId} {
+      allow get: if isSignedIn() && isValidId(logId) && isActiveAdmin();
+      allow list: if isActiveAdmin();
+
+      allow create: if isSignedIn() && isValidId(logId) && isValidAuditLog(incoming()) &&
+                       isActiveAdmin() &&
+                       incoming().keys().hasAll(['actorUid', 'actorEmail', 'actorRole', 'action', 'targetType', 'targetId', 'details', 'createdAt']) &&
+                       incoming().keys().hasOnly(['actorUid', 'actorEmail', 'actorRole', 'action', 'targetType', 'targetId', 'details', 'createdAt']);
+
+      allow update, delete: if false;
+    }
+
+    match /backups/{backupId} {
+      allow get: if isSignedIn() && isValidId(backupId) && (isMasterAdmin() || hasPermission('SECURITY'));
+      allow list: if isMasterAdmin() || hasPermission('SECURITY');
+
+      allow create: if isSignedIn() && isValidId(backupId) && isValidBackupRecord(incoming()) &&
+                       (isMasterAdmin() || hasPermission('SECURITY')) &&
+                       incoming().keys().hasAll(['label', 'createdByUid', 'createdByEmail', 'recordCount', 'collectionsIncluded', 'checksumSha256', 'createdAt']) &&
+                       incoming().keys().hasOnly(['label', 'createdByUid', 'createdByEmail', 'recordCount', 'collectionsIncluded', 'checksumSha256', 'createdAt']);
+
+      allow update, delete: if false;
+    }
+  }
+}

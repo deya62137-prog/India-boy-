@@ -1,0 +1,409 @@
+{
+  "entities": {
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Authorized admin or staff account with role and section permissions.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "email": { "type": "string" },
+        "displayName": { "type": "string" },
+        "role": { "type": "string", "enum": ["MASTER_ADMIN", "NEW_ADMIN", "STAFF_ADMIN"] },
+        "permissions": { "type": "array" },
+        "status": { "type": "string", "enum": ["ACTIVE", "DISABLED"] },
+        "actionPinHash": { "type": "string" },
+        "createdBy": { "type": "string" },
+        "lastLoginAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "role", "permissions", "status", "createdBy", "createdAt", "updatedAt"]
+    },
+    "AdminInvite": {
+      "title": "AdminInvite",
+      "description": "Invitation created by Master Admin for a New Admin or Staff Admin.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string" },
+        "displayName": { "type": "string" },
+        "role": { "type": "string", "enum": ["MASTER_ADMIN", "NEW_ADMIN", "STAFF_ADMIN"] },
+        "permissions": { "type": "array" },
+        "status": { "type": "string", "enum": ["PENDING", "CLAIMED", "REVOKED"] },
+        "actionPinHash": { "type": "string" },
+        "invitedBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "displayName", "role", "permissions", "status", "invitedBy", "createdAt", "updatedAt"]
+    },
+    "GamePlayer": {
+      "title": "GamePlayer",
+      "description": "Registered India Open World 3D Multiplayer player profile and economy summary.",
+      "type": "object",
+      "properties": {
+        "playerCode": { "type": "string" },
+        "playerName": { "type": "string" },
+        "username": { "type": "string" },
+        "mobileNumber": { "type": "string" },
+        "city": { "type": "string" },
+        "online": { "type": "boolean" },
+        "accountStatus": { "type": "string", "enum": ["ACTIVE", "SUSPENDED", "REACTIVATED"] },
+        "canLogin": { "type": "boolean" },
+        "multiplayerAllowed": { "type": "boolean" },
+        "suspensionReason": { "type": "string" },
+        "suspendedBy": { "type": "string" },
+        "coinBalance": { "type": "integer" },
+        "ownedVehiclesCount": { "type": "integer" },
+        "ownedVehicles": { "type": "array" },
+        "ownedItems": { "type": "array" },
+        "riskScore": { "type": "integer" },
+        "flaggedForCheat": { "type": "boolean" },
+        "lastIpRegion": { "type": "string" },
+        "registeredAt": { "type": "string", "format": "date-time" },
+        "lastActiveAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["playerCode", "playerName", "username", "online", "accountStatus", "canLogin", "multiplayerAllowed", "coinBalance", "ownedVehiclesCount", "ownedVehicles", "ownedItems", "riskScore", "flaggedForCheat", "registeredAt", "createdAt", "updatedAt"]
+    },
+    "ModerationEntry": {
+      "title": "ModerationEntry",
+      "description": "Immutable suspension or reactivation history entry for a player.",
+      "type": "object",
+      "properties": {
+        "playerId": { "type": "string" },
+        "action": { "type": "string", "enum": ["SUSPENDED", "REACTIVATED", "FLAGGED", "CLEARED"] },
+        "reason": { "type": "string" },
+        "performedByUid": { "type": "string" },
+        "performedByEmail": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["playerId", "action", "reason", "performedByUid", "performedByEmail", "createdAt"]
+    },
+    "PlayerActivity": {
+      "title": "PlayerActivity",
+      "description": "Player login and in-game activity log entry.",
+      "type": "object",
+      "properties": {
+        "playerId": { "type": "string" },
+        "eventType": { "type": "string", "enum": ["LOGIN", "LOGOUT", "MULTIPLAYER_JOIN", "RACE_COMPLETE", "PURCHASE", "SECURITY_ALERT"] },
+        "summary": { "type": "string" },
+        "city": { "type": "string" },
+        "deviceInfo": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["playerId", "eventType", "summary", "createdAt"]
+    },
+    "Vehicle": {
+      "title": "Vehicle",
+      "description": "3D game vehicle catalog entry (bikes, cars, SUVs, commercial).",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "category": { "type": "string", "enum": ["BIKE", "CAR", "SUV", "COMMERCIAL"] },
+        "description": { "type": "string" },
+        "topSpeedKmh": { "type": "integer" },
+        "acceleration": { "type": "integer" },
+        "handling": { "type": "integer" },
+        "engineSpec": { "type": "string" },
+        "seats": { "type": "integer" },
+        "coinPrice": { "type": "integer" },
+        "modelAssetUrl": { "type": "string" },
+        "imageUrl": { "type": "string" },
+        "availability": { "type": "string", "enum": ["AVAILABLE", "DISABLED", "COMING_SOON"] },
+        "published": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "category", "description", "topSpeedKmh", "acceleration", "handling", "engineSpec", "seats", "coinPrice", "availability", "published", "createdAt", "updatedAt"]
+    },
+    "CoinPackage": {
+      "title": "CoinPackage",
+      "description": "In-game coin bundle available for purchase.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "coins": { "type": "integer" },
+        "bonusCoins": { "type": "integer" },
+        "priceInr": { "type": "integer" },
+        "tag": { "type": "string" },
+        "enabled": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "coins", "bonusCoins", "priceInr", "enabled", "createdAt", "updatedAt"]
+    },
+    "CoinTransaction": {
+      "title": "CoinTransaction",
+      "description": "Payment gateway verification and coin ledger transaction.",
+      "type": "object",
+      "properties": {
+        "playerId": { "type": "string" },
+        "playerName": { "type": "string" },
+        "packageId": { "type": "string" },
+        "type": { "type": "string", "enum": ["GATEWAY_PURCHASE", "ADMIN_CREDIT", "ADMIN_DEDUCT", "REWARD_PAYOUT", "VEHICLE_PURCHASE"] },
+        "coinsDelta": { "type": "integer" },
+        "amountInr": { "type": "integer" },
+        "gatewayName": { "type": "string" },
+        "gatewayRef": { "type": "string" },
+        "paymentStatus": { "type": "string", "enum": ["PENDING_VERIFICATION", "VERIFIED", "FAILED", "REJECTED"] },
+        "coinsCredited": { "type": "boolean" },
+        "note": { "type": "string" },
+        "verifiedByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["playerId", "playerName", "type", "coinsDelta", "amountInr", "gatewayName", "gatewayRef", "paymentStatus", "coinsCredited", "createdAt", "updatedAt"]
+    },
+    "RewardRule": {
+      "title": "RewardRule",
+      "description": "Daily login and gameplay reward configuration.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "rewardType": { "type": "string", "enum": ["DAILY_LOGIN", "GAMEPLAY_MISSION", "DRIFT_CHALLENGE", "REFERRAL", "STREAK_BONUS"] },
+        "dayIndex": { "type": "integer" },
+        "coinAmount": { "type": "integer" },
+        "cooldownHours": { "type": "integer" },
+        "bonusItem": { "type": "string" },
+        "enabled": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "rewardType", "dayIndex", "coinAmount", "cooldownHours", "enabled", "createdAt", "updatedAt"]
+    },
+    "RewardHistory": {
+      "title": "RewardHistory",
+      "description": "Player reward claim ledger.",
+      "type": "object",
+      "properties": {
+        "playerId": { "type": "string" },
+        "playerName": { "type": "string" },
+        "rewardId": { "type": "string" },
+        "rewardTitle": { "type": "string" },
+        "coinsAwarded": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["playerId", "playerName", "rewardId", "rewardTitle", "coinsAwarded", "createdAt"]
+    },
+    "GameContent": {
+      "title": "GameContent",
+      "description": "Features, game modes, missions, characters/items, and live events.",
+      "type": "object",
+      "properties": {
+        "kind": { "type": "string", "enum": ["FEATURE", "MODE", "MISSION", "CHARACTER_ITEM", "EVENT"] },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "cityOrScope": { "type": "string" },
+        "rewardCoins": { "type": "integer" },
+        "difficultyOrTier": { "type": "string" },
+        "enabled": { "type": "boolean" },
+        "published": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["kind", "title", "description", "rewardCoins", "enabled", "published", "createdAt", "updatedAt"]
+    },
+    "MapLocation": {
+      "title": "MapLocation",
+      "description": "Indian city, destination, and open-world 3D zone configuration.",
+      "type": "object",
+      "properties": {
+        "cityName": { "type": "string" },
+        "stateName": { "type": "string" },
+        "zoneTitle": { "type": "string" },
+        "zoneType": { "type": "string", "enum": ["METRO_CITY", "HIGHWAY", "LANDMARK", "RACING_CIRCUIT", "GARAGE_HUB"] },
+        "coordX": { "type": "number" },
+        "coordY": { "type": "number" },
+        "coordZ": { "type": "number" },
+        "maxPlayers": { "type": "integer" },
+        "searchableInGame": { "type": "boolean" },
+        "searchKeywords": { "type": "string" },
+        "mapVersion": { "type": "string" },
+        "published": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["cityName", "stateName", "zoneTitle", "zoneType", "coordX", "coordY", "coordZ", "maxPlayers", "searchableInGame", "mapVersion", "published", "createdAt", "updatedAt"]
+    },
+    "MultiplayerGroup": {
+      "title": "MultiplayerGroup",
+      "description": "Active multiplayer squad, crew, or lobby group.",
+      "type": "object",
+      "properties": {
+        "groupName": { "type": "string" },
+        "cityZone": { "type": "string" },
+        "serverRegion": { "type": "string" },
+        "leaderPlayerId": { "type": "string" },
+        "memberIds": { "type": "array" },
+        "maxMembers": { "type": "integer" },
+        "status": { "type": "string", "enum": ["ACTIVE", "LOCKED", "DISBANDED"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["groupName", "cityZone", "serverRegion", "leaderPlayerId", "memberIds", "maxMembers", "status", "createdAt", "updatedAt"]
+    },
+    "PlayerReport": {
+      "title": "PlayerReport",
+      "description": "Abuse, cheat, or complaint report submitted against a player.",
+      "type": "object",
+      "properties": {
+        "reporterPlayerId": { "type": "string" },
+        "targetPlayerId": { "type": "string" },
+        "targetPlayerName": { "type": "string" },
+        "category": { "type": "string", "enum": ["CHEATING", "ABUSE", "GRIEFING", "PAYMENT_FRAUD", "EXPLOIT"] },
+        "description": { "type": "string" },
+        "status": { "type": "string", "enum": ["OPEN", "REVIEWED", "ACTION_TAKEN", "DISMISSED"] },
+        "resolutionNote": { "type": "string" },
+        "resolvedByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["reporterPlayerId", "targetPlayerId", "targetPlayerName", "category", "description", "status", "createdAt", "updatedAt"]
+    },
+    "GameUpdate": {
+      "title": "GameUpdate",
+      "description": "OTA content release, engine version, or live player announcement.",
+      "type": "object",
+      "properties": {
+        "versionName": { "type": "string" },
+        "buildNumber": { "type": "integer" },
+        "updateType": { "type": "string", "enum": ["CONTENT_OTA", "ENGINE_BINARY", "ANNOUNCEMENT", "HOTFIX"] },
+        "title": { "type": "string" },
+        "releaseNotes": { "type": "string" },
+        "assetBundleUrl": { "type": "string" },
+        "notifyPlayers": { "type": "boolean" },
+        "published": { "type": "boolean" },
+        "publishedByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["versionName", "buildNumber", "updateType", "title", "releaseNotes", "notifyPlayers", "published", "publishedByUid", "createdAt", "updatedAt"]
+    },
+    "SystemConfig": {
+      "title": "SystemConfig",
+      "description": "Global remote configuration, maintenance mode, and anti-cheat parameters.",
+      "type": "object",
+      "properties": {
+        "latestContentVersion": { "type": "string" },
+        "minEngineVersion": { "type": "string" },
+        "maintenanceMode": { "type": "boolean" },
+        "maintenanceMessage": { "type": "string" },
+        "antiCheatEnabled": { "type": "boolean" },
+        "maxAllowedSpeedKmh": { "type": "integer" },
+        "dailyCoinEarnCap": { "type": "integer" },
+        "globalAnnouncement": { "type": "string" },
+        "bootstrapCompleted": { "type": "boolean" },
+        "updatedByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["latestContentVersion", "minEngineVersion", "maintenanceMode", "maintenanceMessage", "antiCheatEnabled", "maxAllowedSpeedKmh", "dailyCoinEarnCap", "globalAnnouncement", "bootstrapCompleted", "updatedByUid", "createdAt", "updatedAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable admin action audit trail.",
+      "type": "object",
+      "properties": {
+        "actorUid": { "type": "string" },
+        "actorEmail": { "type": "string" },
+        "actorRole": { "type": "string" },
+        "action": { "type": "string" },
+        "targetType": { "type": "string" },
+        "targetId": { "type": "string" },
+        "details": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["actorUid", "actorEmail", "actorRole", "action", "targetType", "targetId", "details", "createdAt"]
+    },
+    "BackupRecord": {
+      "title": "BackupRecord",
+      "description": "Database backup snapshot metadata and checksum record.",
+      "type": "object",
+      "properties": {
+        "label": { "type": "string" },
+        "createdByUid": { "type": "string" },
+        "createdByEmail": { "type": "string" },
+        "recordCount": { "type": "integer" },
+        "collectionsIncluded": { "type": "array" },
+        "checksumSha256": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["label", "createdByUid", "createdByEmail", "recordCount", "collectionsIncluded", "checksumSha256", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Admin and staff accounts."
+    },
+    "/admin_invites/{inviteEmail}": {
+      "schema": { "$ref": "#/entities/AdminInvite" },
+      "description": "Pending admin invitations keyed by lowercase email."
+    },
+    "/players/{playerId}": {
+      "schema": { "$ref": "#/entities/GamePlayer" },
+      "description": "Registered game players."
+    },
+    "/players/{playerId}/moderation_history/{entryId}": {
+      "schema": { "$ref": "#/entities/ModerationEntry" },
+      "description": "Player suspension and reactivation history."
+    },
+    "/players/{playerId}/activity_logs/{activityId}": {
+      "schema": { "$ref": "#/entities/PlayerActivity" },
+      "description": "Player login and gameplay activity history."
+    },
+    "/vehicles/{vehicleId}": {
+      "schema": { "$ref": "#/entities/Vehicle" },
+      "description": "3D vehicle catalog."
+    },
+    "/coin_packages/{packageId}": {
+      "schema": { "$ref": "#/entities/CoinPackage" },
+      "description": "Purchasable coin bundles."
+    },
+    "/transactions/{transactionId}": {
+      "schema": { "$ref": "#/entities/CoinTransaction" },
+      "description": "Payment gateway verifications and coin transactions."
+    },
+    "/rewards/{rewardId}": {
+      "schema": { "$ref": "#/entities/RewardRule" },
+      "description": "Daily login and gameplay reward rules."
+    },
+    "/reward_history/{historyId}": {
+      "schema": { "$ref": "#/entities/RewardHistory" },
+      "description": "Reward claim history."
+    },
+    "/game_content/{contentId}": {
+      "schema": { "$ref": "#/entities/GameContent" },
+      "description": "Features, modes, missions, characters/items, and events."
+    },
+    "/map_locations/{locationId}": {
+      "schema": { "$ref": "#/entities/MapLocation" },
+      "description": "Indian cities, destinations, and map zones."
+    },
+    "/multiplayer_groups/{groupId}": {
+      "schema": { "$ref": "#/entities/MultiplayerGroup" },
+      "description": "Multiplayer groups and crews."
+    },
+    "/reports/{reportId}": {
+      "schema": { "$ref": "#/entities/PlayerReport" },
+      "description": "Abuse and cheat reports."
+    },
+    "/game_updates/{updateId}": {
+      "schema": { "$ref": "#/entities/GameUpdate" },
+      "description": "Game versions, OTA updates, and announcements."
+    },
+    "/system_config/{configId}": {
+      "schema": { "$ref": "#/entities/SystemConfig" },
+      "description": "Global remote configuration and maintenance mode."
+    },
+    "/audit_logs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Immutable admin audit logs."
+    },
+    "/backups/{backupId}": {
+      "schema": { "$ref": "#/entities/BackupRecord" },
+      "description": "Backup and recovery snapshot metadata."
+    }
+  }
+}
